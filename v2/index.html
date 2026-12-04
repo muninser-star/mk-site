@@ -8410,6 +8410,10 @@ function bpForm(fromHistory=false){
   modal.innerHTML=`<div class="mbox"><button class="mclose" data-close aria-label="Закрыть"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
     <h3 style="margin:0 0 6px;font-size:18px">${icon("m-bp","ic--24")} Давление — ${esc(DATA[cur].short)}</h3>
     <div class="addform">
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-secondary" id="bpCamera">📷 Сфотографировать тонометр</button><button type="button" class="btn btn-secondary" id="bpGallery">Выбрать фото</button></div>
+      <input id="bpCameraFile" type="file" accept="image/*" capture="environment" hidden><input id="bpGalleryFile" type="file" accept="image/*" hidden>
+      <img id="bpPhotoPreview" hidden alt="Фото тонометра для проверки цифр" style="max-width:100%;max-height:180px;object-fit:contain;border-radius:10px">
+      <p class="hint" id="bpPhotoStatus" role="status" aria-live="polite">Или заполните показатели вручную. После распознавания обязательно проверьте цифры.</p>
       <div class="row" style="gap:10px"><div class="fld" style="flex:1"><label for="bpSys">Верхнее</label><input id="bpSys" inputmode="numeric" autocomplete="off" placeholder="120"></div>
         <div class="fld" style="flex:1"><label for="bpDia">Нижнее</label><input id="bpDia" inputmode="numeric" autocomplete="off" placeholder="80"></div>
         <div class="fld" style="flex:1"><label for="bpPulse">Пульс</label><input id="bpPulse" inputmode="numeric" autocomplete="off" placeholder="—"></div></div>
@@ -8418,7 +8422,45 @@ function bpForm(fromHistory=false){
       <div class="fld"><label for="bpComment">Комментарий (необязательно)</label><textarea id="bpComment" rows="3" maxlength="500" placeholder="Что важно запомнить о замере"></textarea></div>
       <div class="row"><button type="button" class="btn btn-primary" data-bpsave="${fromHistory?'history':'1'}">Сохранить</button><button type="button" class="btn btn-secondary" ${fromHistory?'data-bphist':'data-close'}>Отмена</button></div>
       <div id="bpLog" class="formlog"></div></div></div>`;
-  const f=document.getElementById("bpSys"); if(f) f.focus();
+  bpPhotoBind(modal,cur);
+}
+function bpPhotoBind(box,person){
+  const camera=box.querySelector("#bpCamera"), gallery=box.querySelector("#bpGallery"), status=box.querySelector("#bpPhotoStatus"), cf=box.querySelector("#bpCameraFile"), gf=box.querySelector("#bpGalleryFile"), save=box.querySelector("[data-bpsave]");
+  const fields=["bpSys","bpDia","bpPulse"].map(id=>box.querySelector("#"+id));
+  if(!camera||!gallery||!status||!cf||!gf||!save||fields.some(x=>!x))return;
+  let busy=false, recognizedValues=[null,null,null]; const active=()=>status.isConnected&&cur===person&&modal.classList.contains("on");
+  const report=(text,error=false)=>{status.textContent=text;status.style.color=error?"var(--bad)":"";};
+  camera.onclick=()=>cf.click(); gallery.onclick=()=>gf.click();
+  const read=async input=>{
+    const file=input.files&&input.files[0]; input.value=""; if(!file||busy)return;
+    if(!window.__MK_KEY){report("Нет доступа к распознаванию. Введите показатели вручную.",true);return;}
+    if(!privacyOk()){report("Распознавание отменено. Введите показатели вручную.");return;}
+    busy=true;camera.disabled=gallery.disabled=save.disabled=true;fields.forEach(f=>f.disabled=true);
+    // Убираем только прежние неизменённые OCR-значения; ручные исправления не теряем.
+    fields.forEach((f,i)=>{if(recognizedValues[i]!=null&&String(f.value)===String(recognizedValues[i]))f.value="";});
+    recognizedValues=[null,null,null];
+    save.textContent="Сохранить";
+    report("Распознаю показания тонометра…");
+    try{
+      if(!/^image\//.test(file.type))throw new Error("file");
+      const blob=await shrinkImage(file);
+      const b64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+      if(!active())return;
+      const preview=box.querySelector("#bpPhotoPreview");if(preview){preview.src="data:image/jpeg;base64,"+b64;preview.hidden=false;}
+      const r=await entriesApi("parse_bp_photo",{person,image:{mime:"image/jpeg",b64}},typeof AbortSignal!=="undefined"&&AbortSignal.timeout?AbortSignal.timeout(65000):undefined);
+      if(!active())return;
+      const values=[r.sys,r.dia,r.pulse], limits=[[60,260],[30,160],[30,220]];
+      const valid=values.map((v,i)=>Number.isInteger(v)&&v>=limits[i][0]&&v<=limits[i][1]?v:null);
+      if(valid[0]!=null&&valid[1]!=null&&valid[1]>=valid[0]){valid[0]=valid[1]=null;}
+      if(valid.every(v=>v==null))throw new Error("unreadable");
+      fields.forEach((f,i)=>{if(valid[i]!=null&&!String(f.value).trim()){f.value=valid[i];recognizedValues[i]=valid[i];}});
+      save.textContent="Подтвердить и сохранить";
+      const missing=["верхнее давление","нижнее давление","пульс"].filter((_,i)=>valid[i]==null);
+      report((missing.length?"Не распознано: "+missing.join(", ")+". Заполните недостающие цифры вручную. ":"")+"Проверьте цифры по фото, при необходимости исправьте и нажмите «Подтвердить и сохранить».",missing.length>0);
+    }catch(e){if(active())report(e.message==="limit"?"Лимит распознаваний на сегодня исчерпан. Введите показатели вручную.":e.name==="TimeoutError"||e.message==="upstream"?"Сервис распознавания не ответил. Повторите попытку или введите цифры вручную.":"Не удалось распознать показания. Переснимите тонометр без бликов или введите цифры вручную.",true);}
+    finally{busy=false;if(active()){camera.disabled=gallery.disabled=save.disabled=false;fields.forEach(f=>f.disabled=false);}}
+  };
+  cf.onchange=()=>read(cf);gf.onchange=()=>read(gf);
 }
 // проверка полей формы: → {ok, sys, dia, pulse, error}
 function bpParse(sys,dia,pulse){
