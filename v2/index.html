@@ -1265,6 +1265,10 @@ body.sv-lock{overflow:hidden}
 .fld > label, .fld__lab { font: 600 14px/18px var(--font); }
 .fld .hint { font: 400 12px/16px var(--font); color: var(--text-secondary); }
 .fld .err  { font: 400 12px/16px var(--font); color: var(--text-negative); }
+.doclist { min-width: 0; }
+.doclist .doclist__row { flex-wrap: nowrap; gap: 8px; align-items: center; margin-top: 6px; }
+.doclist__row > * { flex: none; }
+.doclist__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addform input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),
 .wbox input,
 .lockbox input,
@@ -15211,9 +15215,9 @@ function pickInit(id,onChange,max){
   const st=PICKS[id]={list:[]}, box=document.getElementById(id+"List"), go=document.getElementById(id+"Go");
   const cam=document.querySelector(`[data-pickcam="${id}"]`), hasCam=(navigator.maxTouchPoints||0)>0||matchMedia("(pointer:coarse)").matches;
   if(cam&&hasCam) cam.hidden=false;
-  const draw=()=>{ box.innerHTML=st.list.map((f,i)=>`<div class="row" style="gap:8px;align-items:center;margin-top:6px">
+  const draw=()=>{ box.innerHTML=st.list.map((f,i)=>`<div class="row doclist__row">
       ${/^image\//.test(f.type||"")?`<img src="${URL.createObjectURL(f)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px">`:"<span>📄</span>"}
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name||"снимок")}</span>
+      <span class="doclist__name" title="${esc(f.name||"снимок")}">${esc(f.name||"снимок")}</span>
       <button type="button" class="addsym" data-pickdel="${id}" data-i="${i}" title="Убрать">✕</button></div>`).join("")
       +(st.list.length?`<div class="hint" style="margin-top:6px">Приложено: ${st.list.length}${st.over?" — больше "+(max||10)+" файлов нельзя":""}</div>`:"");
     if(go) go.hidden=!st.list.length; onChange&&onChange(st.list); };
