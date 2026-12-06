@@ -5161,6 +5161,98 @@ document.addEventListener("click",e=>{
 });
 /* MEDBOOK_TZ040_VISIT_CARD_V1 */
 /* ТЗ-040: pure presentation only. No network, storage or medication mutation. */
+// MK_VISIT_NOTES_TZ077
+// ТЗ-077. Shared note, never a clinical measurement or document amendment.
+function visitNoteIdentity(record) {
+  const r = record || {};
+  // Only original identifying fields: no index, inferred episode, result, or overlay.
+  return JSON.stringify([r.d || '', r.title || '', r.who || '', r.doc || '', r.place || '', r.full || [], r.source || '']);
+}
+async function visitNoteKey(record) {
+  const entry = record?.entry ?? record?.source_entry;
+  if (entry != null && /^[1-9][0-9]{0,18}$/.test(String(entry))) return 'entry:' + String(entry);
+  if (/^history:[a-f0-9]{64}$/.test(record?.note_key || '')) return record.note_key;
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitNoteIdentity(record)));
+  return 'history:' + [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+// ТЗ-077 browser source. Included verbatim by the code-only build overlay.
+const visitNoteDrafts = new Map();
+function visitNoteEditorHtml() {
+  return `<section class="visit-card__section visit-note" aria-label="Мои заметки">
+    <div class="fld"><label for="visitNoteText">Мои заметки</label>
+    <p class="hint" id="visitNoteHint">Ваши заметки к этому приёму. Видны семье с доступом к человеку; заключение врача не меняется.</p>
+    <textarea id="visitNoteText" rows="3" maxlength="5000" aria-describedby="visitNoteHint visitNoteStatus" placeholder="Например: со слов ортопеда, снизилось с 5 до 3 градусов" style="width:100%;max-width:100%;box-sizing:border-box;resize:vertical"></textarea></div>
+    <div class="row" style="flex-wrap:wrap"><button type="button" class="btn btn-primary" data-note-save disabled>Сохранить заметку</button><button type="button" class="btn btn-secondary" data-note-reload>Загрузить снова</button></div>
+    <p id="visitNoteStatus" role="status" aria-live="polite" class="muted">Загружаем заметку…</p>
+    <div data-note-conflict hidden><p>На другом устройстве заметка изменилась. Ваш текст остался в поле. Текст на сервере:</p><pre data-note-server style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre><div class="row" style="flex-wrap:wrap"><button type="button" class="btn btn-secondary" data-note-use>Использовать серверный текст</button><button type="button" class="btn btn-secondary" data-note-keep>Сохранить мой вариант</button></div></div>
+  </section>`;
+}
+async function visitNoteCall(action, payload) {
+  const res = await fetch(window.__MK_URL + '/functions/v1/mk', {method:'POST',
+    headers:{'Content-Type':'application/json',apikey:window.__MK_APIKEY,'x-mk-key':window.__MK_KEY},
+    body:JSON.stringify({action,...payload}),signal:AbortSignal.timeout(20000)});
+  const data = await res.json().catch(()=>({}));
+  if ((!res.ok || data.status !== 'ok') && data.code !== 'note_conflict') throw new Error(data.code || 'network');
+  return data;
+}
+function visitNoteError(e) {
+  return e?.message === 'visit_ambiguous' ? 'Не удалось однозначно определить приём. Заметка не сохранена: в источнике есть одинаковые записи.'
+    : e?.message === 'visit_not_found' ? 'Этот приём изменился или удалён. Откройте его заново. Ваш текст остался в поле.'
+    : ['auth','bad_request'].includes(e?.message) ? 'Нет доступа к заметке этого человека. Проверьте выбранного человека и вход.'
+    : 'Не удалось связаться с сервером. Ваш текст остался в поле. Проверьте связь и повторите.';
+}
+function visitNoteBind(record, person, overlay) {
+  const box=overlay?.querySelector('.visit-note'); if(!box)return;
+  const input=box.querySelector('textarea'), save=box.querySelector('[data-note-save]'), reload=box.querySelector('[data-note-reload]'),
+    status=box.querySelector('[role=status]'), conflict=box.querySelector('[data-note-conflict]'), server=box.querySelector('[data-note-server]');
+  let state=null, key='', alive=true, loading=false, saving=false, currentServer=null;
+  const valid=()=>alive&&box.isConnected&&overlay.classList.contains('on')&&cur===person;
+  const say=text=>{if(valid())status.textContent=text;};
+  const controls=()=>{if(!valid())return;save.disabled=!state||state.revision==null||saving||loading||!!currentServer;reload.disabled=saving||loading;input.readOnly=saving;};
+  const remember=()=>{if(state){state.text=input.value;state.dirty=state.text!==state.base;if(state.pending&&state.pending.text!==state.text)state.pending=null;}};
+  const showConflict=note=>{currentServer=note;server.textContent=note.text||'Заметка очищена';conflict.hidden=false;controls();};
+  const accept=note=>{state.base=note.text;state.text=note.text;state.revision=note.revision;state.dirty=false;state.pending=null;input.value=note.text;currentServer=null;conflict.hidden=true;};
+  const load=async()=>{
+    if(!valid()||loading||saving)return;
+    loading=true;controls();
+    try{
+      const result=await visitNoteCall('visit_note_get',{person,visit_key:key});if(!valid())return;
+      if(state.dirty){
+        if(state.revision==null){state.base=result.note.text;state.revision=result.note.revision;}
+        else if(result.note.revision!==state.revision)showConflict(result.note);
+      }else accept(result.note);
+      say(currentServer?'Проверьте изменения на другом устройстве.':state.dirty?'Черновик сохранён на экране. Нажмите «Сохранить заметку».':result.note.text?'Заметка загружена.':'Заметок к этому приёму пока нет.');
+    }catch(e){say(visitNoteError(e));}
+    finally{loading=false;controls();}
+  };
+  input.addEventListener('input',()=>{remember();say(input.value.length>5000?'Заметка должна быть не длиннее 5000 символов.':'Есть несохранённые изменения.');controls();});
+  const send=async()=>{
+    if(!valid()||!state||state.revision==null||saving||loading||currentServer)return;
+    remember();if(input.value.length>5000){say('Заметка должна быть не длиннее 5000 символов.');return;}
+    state.pending=state.pending||{text:input.value,expected_revision:state.revision,request_id:crypto.randomUUID()};
+    saving=true;controls();say('Сохраняем заметку…');
+    try{
+      const result=await visitNoteCall('visit_note_save',{person,visit_key:key,...state.pending});if(!valid())return;
+      if(result.code==='note_conflict'){state.pending=null;showConflict(result.note);say('Заметка изменилась на другом устройстве. Выберите, какой текст сохранить.');}
+      else {accept(result.note);say(result.note.text?'Заметка сохранена.':'Заметка очищена.');}
+    }catch(e){say(visitNoteError(e));}
+    finally{saving=false;controls();}
+  };
+  save.addEventListener('click',send);reload.addEventListener('click',load);
+  box.querySelector('[data-note-use]').addEventListener('click',()=>{if(currentServer){accept(currentServer);say('Загружен серверный текст.');controls();}});
+  box.querySelector('[data-note-keep]').addEventListener('click',()=>{if(currentServer){state.revision=currentServer.revision;state.base=currentServer.text;state.pending=null;currentServer=null;conflict.hidden=true;send();}});
+  const refresh=()=>{if(valid()&&!document.hidden&&state&&!state.dirty)load();};
+  const timer=setInterval(refresh,30000);document.addEventListener('visibilitychange',refresh);
+  const observer=new MutationObserver(()=>{if(!box.isConnected){alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);observer.disconnect();}});
+  observer.observe(overlay,{childList:true,subtree:true});
+  visitNoteKey(record).then(k=>{
+    if(!valid())return;key=k;const draftKey=person+'|'+key;
+    state=visitNoteDrafts.get(draftKey)||{text:'',base:'',revision:null,dirty:false,pending:null};
+    visitNoteDrafts.set(draftKey,state);input.value=state.text;load();
+  }).catch(e=>say(visitNoteError(e)));
+}
+
 function visitCardEscape(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -5439,7 +5531,7 @@ function openRec(i,showSer){
     }
     plansLoad();
     const next=`<section class="visit-card__next"><h4>Следующий приём</h4>${!nvDate(r)?'<p class="muted">Следующий приём не указан</p>':`<p>${esc(visitCardDate(nvDate(r)))}</p>`}${nvFormHtml(r,{})}</section>`;
-    visitHtml=visitHtml.replace('<div class="visit-card__next-slot"></div>',next);
+    visitHtml=visitHtml.replace('<div class="visit-card__next-slot"></div>',next+visitNoteEditorHtml());
     // Reuse original-file resolution, links and planning handlers without new APIs.
     const sourceWithFiles=r.source&&r.files&&r.files.length?`<button type="button" class="btn btn-secondary" data-source="${esc(r.source)}">Исходный текст</button><div class="docsrc muted"></div>`:"";
     cardHtml=shell(visitHtml+origHtml+filesHtml+sourceWithFiles+
@@ -5533,7 +5625,7 @@ function openRec(i,showSer){
       toast(ep?`Приём связан с болезнью «${esc(ep.dx)}»`:"Связь с болезнью снята"); }
     catch(e){ if(lg) lg.innerHTML=`<div class="er">Не сохранилось: ${esc(e.message||"ошибка")}</div>`; }
   };
-  if(r.t==="visit") visitCardBindDialog(document.getElementById("modal"),visitOpener,()=>closeModal());
+  if(r.t==="visit"){ visitCardBindDialog(document.getElementById("modal"),visitOpener,()=>closeModal()); visitNoteBind(r,cur,document.getElementById("modal")); }
   { const mb=document.querySelector("#modal .mbox"); if(mb) mb.scrollTop=0; }
 }
 
@@ -5801,7 +5893,7 @@ function logLines(list,eps){
 // ---- Правки, сделанные в книжке. Держим локально, чтобы действовали сразу
 // и переживали закрытие вкладки. Когда правка доедет до реестра, наложение снимается само.
 const OVKEY="mkOverlay";
-const BUILD="04.12.2026 · ТЗ-076 r1";   // подставляется при публикации
+const BUILD="06.12.2026 · ТЗ-077";   // подставляется при публикации
 // Входящие: то, что добавлено кнопками «+» и «✎», ждёт в базе (inbox_rows), пока агент перенесёт в реестр.
 // Корзины: journal_add, journal_edit, disease_new, body, shopping, ideas (ТЗ-001 блок 1)
 const INBOX="journal_add", EDITS="journal_edit", NEWEP="disease_new", BODY="body", SHOP="shopping", IDEAS="ideas";
