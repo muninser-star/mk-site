@@ -2261,6 +2261,39 @@ input[type=date]:not(.input):focus{box-shadow:0 0 0 2px var(--accent)}
 }
 
 </style>
+<style id="lab-catalog-style">
+.lc-tools{display:grid;gap:8px;margin:6px 0 12px}
+#lcSearch{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.lc-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;background:var(--nonebg);border-radius:9px}
+.lc-modes button{min-width:0;min-height:42px;padding:4px 3px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:clamp(11px,3.8vw,14px);line-height:1.15;cursor:pointer}
+.lc-modes button[aria-pressed="true"]{font-weight:700;color:var(--ink);background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.lc-group{border-bottom:1px solid var(--line)}
+.lc-group>summary,.lc-follow>summary{min-height:44px;padding:9px 5px;cursor:pointer;font-weight:700}
+.lc-group>summary span{margin-left:7px;color:var(--muted);font-size:13px;font-weight:400}
+.lc-row,.lc-result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%) 12px;align-items:center;gap:8px;width:100%;min-height:48px;padding:7px 5px 7px 13px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);text-align:left;font:inherit;line-height:1.3}
+button.lc-row,button.lc-result{cursor:pointer}
+button.lc-row:hover,button.lc-result:hover{background:var(--accentbg)}
+.lc-name,.lc-result span{min-width:0;overflow-wrap:anywhere}
+.lc-reading,.lc-arrow{text-align:right}
+.lc-reading b{font-variant-numeric:tabular-nums}
+.lc-reading time,.lc-result small{display:block;color:var(--muted);font-size:12px}
+.lc-arrow{color:var(--muted)}
+.lc-empty{margin:12px 0 20px}
+.lc-back{min-height:44px;padding:4px 0}
+.lc-item h3{margin:3px 0 12px;font-size:22px;overflow-wrap:anywhere}
+.lc-last{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lc-last span{font-size:13px;color:var(--muted)}
+.lc-last b{font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+.lc-follow{margin:2px 0 8px}
+.lc-follow p{margin:4px 0 8px}
+.lc-follow button{min-height:44px}
+.lc-history h4{margin:14px 0 8px;font-size:15px}
+.lc-history{min-width:0}
+.lc-item :focus-visible,.lc-tools :focus-visible,.lc-index :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#main:has(.lc-item) .lc-tools,#main:has(.lc-item) .labtop{display:none}
+.lc-item .chart__legend{margin-bottom:6px}
+</style>
 </head>
 <body>
 <!--IMG--><div id="svimg" hidden><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -3217,7 +3250,7 @@ function chart(s){
 function chartPointInfo(m,i){
   const p=m.pts[i]; if(!p) return null; const x=p.extra||{};
   const nm=x.norm||(m.hi!=null&&m.lo!=null?`${chartFmt(m.lo)}–${chartFmt(m.hi)}`:m.hi!=null?`до ${chartFmt(m.hi)}`:m.lo!=null?`от ${chartFmt(m.lo)}`:"");
-  const word=!m.hasNorm&&!x.norm?"Нет нормы":p.word==="выше"?"Выше":p.word==="ниже"?"Ниже":p.edge?"У границы":"Норма";
+  const own=x.ownRef&&flagByNorm(p.v,x.norm); const word=x.ownRef?(own==="в норме"||own==="норма"?"Норма":own==="выше"?"Выше":own==="ниже"?"Ниже":x.norm?"См. референс":"Нет нормы"):!m.hasNorm&&!x.norm?"Нет нормы":p.word==="выше"?"Выше":p.word==="ниже"?"Ниже":p.edge?"У границы":"Норма";
   return {i,date:p.iso?p.iso.split("-").reverse().join("."):p.label,value:chartFmt(p.v),unit:x.unit||m.unit||"",norm:nm,word,cls:word==="Выше"||word==="Ниже"?"bad":word==="У границы"?"warn":word==="Норма"?"ok":"none",
     rec:x.rec!=null&&x.rec>=0?x.rec:null,orig:x.orig||null,hasPrev:i>0,hasNext:i<m.pts.length-1};
 }
@@ -4108,10 +4141,14 @@ function labEmptyModel(o){
   if(String(o.q||"").trim()) return {text:`По запросу «${String(o.q).trim()}» ничего не найдено`,action:"Сбросить",act:"reset"};
   return {text:"Анализов пока нет",action:"Добавить анализ",act:"add"};
 }
-function labQHit(r,q){ const n=s=>String(s==null?"":s).toLowerCase().replace(/ё/g,"е"), t=n(q).trim(); if(!t) return true; const h=n(r.title+" "+(r.v||"")); return t.split(/\s+/).every(w=>h.includes(w)); }
+function labQHit(r,q){ const name=labName(r.title,labRecordPoint(r).u);
+  return LabCatalog.search(name,[r.title,r.raw,r.v],q); }
 function labUnitMap(rows){ const m={}; (rows||[]).forEach(x=>{ if(!x||!x.u) return; const k=labBare(x.n); if(!m[k]||String(x.d)>String(m[k].d)) m[k]={u:x.u,d:x.d}; }); return k=>(m[labBare(k)]||{}).u||""; }
 // ── вид (одна строка: название на всю ширину, значение, статус; вся строка — одна цель нажатия)
 function labLineHtml(m,o){
+  if (m.rec.lcKey) return `<button type="button" class="lc-row" data-lc-date-item="${esc(m.rec.lcKey)}">
+    <span class="lc-name">${esc(m.title)}</span><span class="lc-reading"><b>${esc(m.value)}</b></span>
+    <span class="lc-arrow" aria-hidden="true">›</span></button>`;
   o=o||{}; return `<div class="lr1 is-link" role="button" tabindex="0" data-rec="${idOf(m.rec)}"><span class="lr1-n">${esc(m.title)}</span><span class="lr1-v${m.muted?" lr1-v--m":""}">${esc(m.value)}</span><span class="lr1-s"><span class="status status-${m.cls}">${esc(m.status)}</span>${o.go?'<i class="lr1-go" aria-hidden="true"></i>':""}</span></div>`;
 }
 function labMoreHtml(title,rows){ return `<details class="lg-more"><summary class="lr1 lr1--sum"><span class="lr1-n">${esc(title)}</span><span class="lr1-s"><i class="lr1-go is-down" aria-hidden="true"></i></span></summary>${rows}</details>`; }
@@ -4142,26 +4179,585 @@ function labFoldBar(sec,title,count,open){
 }
 // состояние страницы анализов: фильтры не запоминаются между визитами (чтобы не прятать анализы незаметно)
 const LABF={only:false,q:"",dates:3,moreSys:false,cur:null};
-function labfReset(){ LABF.only=false; LABF.q=""; LABF.dates=3; LABF.moreSys=false; }
+"use strict";
+
+const LabCatalog = (() => {
+  const aliases = new Map();
+  const names = new Map();
+  const groups = new Map();
+  const normalize = value => String(value ?? "").normalize("NFKC").toLowerCase().replace(/ё/g, "е")
+    .replace(/[–—−]/g, "-").replace(/\s+/g, " ").trim();
+  const labelKey = value => normalize(value).replace(/[()[\],:]+/g, " ").replace(/\s+/g, " ").trim();
+  function define(group, label, variants = []) {
+    const key = labelKey(label);
+    const all = [label, ...variants];
+    groups.set(key, group);
+    names.set(key, all);
+    for (const name of all) aliases.set(labelKey(name), label);
+  }
+  define("iron", "Ферритин", ["Ferritin", "феррутин", "Ферритина", "Сывороточный ферритин", "Ферритин (Ferritin)"]);
+  define("iron", "Железо сыворотки", ["Железо", "Железо сывороточное", "Сывороточное железо", "Serum iron"]);
+  define("iron", "Трансферрин", ["Transferrin"]);
+  define("iron", "ОЖСС", ["Общая железосвязывающая способность", "TIBC"]);
+  define("iron", "НЖСС", ["НЖСС (ненасыщенная железосвязывающая способность)", "Ненасыщенная железосвязывающая способность", "UIBC"]);
+  define("iron", "Насыщение трансферрина", ["Насыщение", "Коэффициент насыщения трансферрина", "TSAT"]);
+  define("thyroid", "ТТГ", ["TSH", "Тиреотропный гормон", "Тиротропин", "Thyrotropin", "Thyroid stimulating hormone"]);
+  define("thyroid", "Т4 свободный", ["Свободный Т4", "Тироксин свободный", "Свободный тироксин", "FT4", "Free T4"]);
+  define("thyroid", "Т4 общий", ["Общий Т4", "Общий тироксин", "Тироксин общий", "Total T4"]);
+  define("thyroid", "Т3 свободный", ["Свободный Т3", "Свободный трийодтиронин", "FT3", "Free T3"]);
+  define("thyroid", "Т3 общий", ["Общий Т3", "Общий трийодтиронин", "Total T3"]);
+  define("thyroid", "Антитела к ТПО", ["Анти-ТПО", "АТ-ТПО", "Anti-TPO", "Антитела к тиреопероксидазе"]);
+  define("blood", "Общий анализ крови", ["Клинический анализ крови", "ОАК", "CBC", "Клинический анализ крови с лейкоформулой и СОЭ", "ОАК с лейкоформулой"]);
+  define("blood", "Лейкоцитарная формула", ["Лейкоформула", "Лейкоцитарная формула (дифференциальный подсчёт)"]);
+  define("blood", "Гемоглобин", ["Hb", "HGB", "Гемоглобин (Hb)", "Гемоглобин (HGB)"]);
+  define("blood", "Гематокрит", ["HCT", "HCT (гематокрит)", "Гематокрит (HCT)"]);
+  define("blood", "Эритроциты", ["RBC", "Эритроциты (RBC)"]);
+  define("blood", "Лейкоциты", ["WBC", "Лейкоциты (WBC)"]);
+  define("blood", "Тромбоциты", ["PLT", "Тромбоциты (PLT)"]);
+  define("blood", "СОЭ", ["Скорость оседания эритроцитов", "ESR", "СОЭ (ESR)"]);
+  define("blood", "MCV", ["Средний объём эритроцита", "Средний объем эритроцита (MCV)"]);
+  define("blood", "MCH", ["МСН", "Среднее содержание гемоглобина в эритроците"]);
+  define("blood", "MCHC", ["МСНС", "Средняя концентрация гемоглобина в эритроците"]);
+  define("blood", "Средний объём тромбоцитов (MPV)", ["MPV", "Средний объём тромбоцитов"]);
+  define("blood", "Ширина распределения тромбоцитов (PDW)", ["PDW", "Ширина распределения тромбоцитов"]);
+  define("blood", "Тромбокрит (PCT)", ["Тромбокрит"]);
+  define("blood", "Фракция незрелых ретикулоцитов (IRF)", ["IRF", "Фракция незрелых ретикулоцитов"]);
+  define("inflam", "С-реактивный белок", ["СРБ", "CRP", "С-реактивный белок (СРБ)", "С-реактивный белок (CRP)"]);
+  define("sugar", "Гликированный гемоглобин", ["Гликированный гемоглобин (HbA1c)", "HbA1c", "Гликозилированный гемоглобин"]);
+  define("sugar", "Глюкоза натощак", ["Глюкоза крови натощак", "Глюкоза плазмы натощак", "Fasting glucose"]);
+  define("sugar", "Глюкоза", ["Глюкоза крови", "Glucose"]);
+  define("sugar", "ПГТТ через 2 часа", ["ПГТТ через 2 ч", "ПГТТ через 2 ч (городская лаборатория)", "ПГТТ через 2 ч (HELIX)"]);
+  define("lipids", "Липидный профиль", ["Липидограмма"]);
+  define("lipids", "Холестерин общий", ["Общий холестерин", "Холестерин", "Total cholesterol"]);
+  define("lipids", "ЛПНП", ["LDL", "Холестерин ЛПНП", "Липопротеины низкой плотности", "ЛПНП (LDL)"]);
+  define("lipids", "ЛПВП", ["HDL", "Холестерин ЛПВП", "Липопротеины высокой плотности", "ЛПВП (HDL)"]);
+  define("lipids", "Триглицериды", ["Triglycerides"]);
+  define("chem", "АЛТ", ["АлАТ", "ALT", "Аланинаминотрансфераза", "АЛТ (ALT)"]);
+  define("chem", "АСТ", ["АсАТ", "AST", "Аспартатаминотрансфераза", "АСТ (AST)"]);
+  define("chem", "ГГТ", ["ГГТП", "Гамма-ГТ", "GGT", "Гамма-глутамилтрансфераза"]);
+  define("chem", "Билирубин общий", ["Общий билирубин", "Total bilirubin"]);
+  define("chem", "Билирубин прямой", ["Прямой билирубин", "Direct bilirubin"]);
+  define("chem", "Билирубин непрямой", ["Непрямой билирубин", "Indirect bilirubin"]);
+  define("chem", "Общий белок", ["Белок общий", "Total protein"]);
+  define("chem", "Биохимический анализ крови", ["Биохимия", "Биохимия (в стационаре)", "Биохимия: печень, глюкоза, креатинин"]);
+  define("urine", "Общий анализ мочи", ["ОАМ", "Клинический анализ мочи"]);
+  define("vit", "Витамин D (25-OH)", ["Витамин D", "25(OH)D", "25(OH) витамин D", "25-OH витамин D", "25-ОН витамин D", "Витамин D (25-ОН)", "25-гидроксивитамин D"]);
+  define("vit", "Витамин B12", ["Витамин В12", "B12", "В12", "Кобаламин"]);
+  define("vit", "Фолиевая кислота", ["Витамин B9", "Витамин В9", "Фолиевая кислота (B9)", "Фолат"]);
+  define("vit", "Цинк", ["Цинк (Zn)", "Zn"]);
+  define("vit", "Селен", ["Селен (Se)", "Se"]);
+  define("immun", "Общий IgA", ["IgA общий", "Иммуноглобулин A общий", "Иммуноглобулин А общий"]);
+  define("immun", "Общий IgE", ["IgE общий", "Иммуноглобулин E общий", "Иммуноглобулин Е общий"]);
+  define("immun", "Антитела к тканевой трансглутаминазе IgA", ["Анти-тТГ IgA", "tTG IgA"]);
+  define("other", "Соскоб на энтеробиоз (острицы)", ["Соскоб на острицы", "Соскоб на острицы (третий раз)", "Соскоб на энтеробиоз"]);
+  define("other", "Кал на гельминты", ["Яйца гельминтов", "Кал на яйца глист"]);
+
+  function known(name) {
+    const key = labelKey(name);
+    if (aliases.has(key)) return aliases.get(key);
+    if (/^(?:общий анализ крови|оак) (?:в стационаре|\d+(?:[,.]\d+)? (?:месяц\S*|недел\S*))$/.test(key))
+      return "Общий анализ крови";
+    if (/^(?:(?:исследование|определение|измерение|анализ) )?(?:(?:уровень|уровня|концентрация|концентрации|содержание|содержания|на) )?(?:(?:сывороточный|сывороточного|serum|plasma) )?(?:ферр[иу]тина?|ferritin)(?: (?:в )?(?:крови|кровь|сыворотк[ае](?: крови)?|плазм[ае](?: крови)?|сывороточный|ferritin|ферритин))*$/.test(key))
+      return "Ферритин";
+    if (/^(?:(?:исследование|определение|анализ) )?(?:(?:уровень|уровня) )?(?:ттг|tsh|тиреотропный гормон|тиреотропного гормона|тиротропин|thyrotropin|thyroid stimulating hormone)(?: (?:ттг|tsh|тиреотропный гормон|thyroid stimulating hormone|thyrotropin|в крови|в сыворотке крови))*$/.test(key))
+      return "ТТГ";
+    return "";
+  }
+
+  function unit(value) {
+    const u = normalize(value).replace(/\s+/g, "").replace(/μ/g, "µ");
+    if (/^(?:мкг|[uµ]g)\/[lл]$|^(?:нг|ng)\/(?:мл|ml)$/.test(u)) return "µg/l";
+    if (/^(?:мед|ме?д|мме|m(iu|u))\/[lл]$|^(?:мкме|мкед|[uµ]iu|[uµ]u)\/(?:мл|ml)$/.test(u)) return "miu/l";
+    if (/^(?:[xх×*]?10(?:\^|\*)?3\/(?:u|µ|мк)[lл]|[xх×*]?10\^?9\/[lл]|тыс\.?\/(?:мкл|[uµ]l))$/.test(u)) return "10^9/l";
+    if (/^(?:[xх×*]?10(?:\^|\*)?6\/(?:u|µ|мк)[lл]|[xх×*]?10\^?12\/[lл]|млн\.?\/(?:мкл|[uµ]l))$/.test(u)) return "10^12/l";
+    if (/^(?:фл|fl|мкм3|[uµ]m3)$/.test(u)) return "fl";
+    if (/^(?:пг|pg)$/.test(u)) return "pg";
+    if (/^(?:г|g)\/[lл]$/.test(u)) return "g/l";
+    if (/^(?:f\/[lл]|[lл]\/[lл])$/.test(u)) return "l/l";
+    if (/^(?:ммоль|mmol)\/[lл]$/.test(u)) return "mmol/l";
+    if (/^(?:мкмоль|[uµ]mol)\/[lл]$/.test(u)) return "µmol/l";
+    if (/^(?:пмоль|pmol)\/[lл]$/.test(u)) return "pmol/l";
+    if (/^(?:мг|mg)\/[lл]$/.test(u)) return "mg/l";
+    return u;
+  }
+
+  function cell(name, rawUnit) {
+    const n = normalize(name), u = unit(rawUnit);
+    if (/палочкоядер|микроскоп|ручн/.test(n)) return "";
+    const match = /^(моноциты|базофилы|эозинофилы|ретикулоциты|незрелые гранулоциты|нормобласты|mon(?:o)?|bas(?:o)?|eos|ret(?:ic)?|ig|nrbc)(?:\s*\((?:%|#|abs)\)|\s*(%|#|относительные|абсолютные|abs))?$/.exec(n);
+    if (!match) return "";
+    const raw = match[1];
+    const label = ({mon:"Моноциты",mono:"Моноциты",bas:"Базофилы",baso:"Базофилы",eos:"Эозинофилы",
+      ret:"Ретикулоциты",retic:"Ретикулоциты",ig:"Незрелые гранулоциты",nrbc:"Нормобласты"})[raw] || raw[0].toUpperCase()+raw.slice(1);
+    const relative = /%|относительные/.test(n), absolute = /#|абсолютные|\babs\b/.test(n);
+    if ((relative && u === "10^9/l") || (absolute && u === "%")) return "";
+    if (relative || u === "%") return label + " относительные";
+    if (absolute || u === "10^9/l") return label + " абсолютные";
+    return label;
+  }
+
+  const title = (name, u, fallback = x => x) => known(name) || cell(name,u) || fallback(String(name ?? "").trim(),u);
+  const knownAliases = name => names.get(labelKey(name)) || [];
+  const groupOf = (name, system) => groups.get(labelKey(name)) ||
+    ({blood:"blood",thyro:"thyroid",liver:"chem",kidney:"chem",uro:"urine",vit:"vit",endo:"sugar",allergy:"immun",allerg:"immun",immun:"immun",gi:"other"})[system] ||
+    (/^(?:нейтрофил|лимфоцит|моноцит|эозинофил|базофил|ретикулоцит|нормобласт|незрелые гранулоциты|rdw)/i.test(name) ? "blood" : "other");
+  const iso = value => {
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(value ?? "").trim());
+    const s = m ? [m[3],m[2],m[1]].join("-") : String(value ?? "");
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00Z") : null;
+    return d && Number.isFinite(+d) && d.toISOString().slice(0,10) === s ? s : "";
+  };
+  const decimal = value => {
+    const s = String(value ?? "").trim().replace(/−/g,"-").replace(",",".");
+    return /^-?\d+(?:\.\d+)?$/.test(s) && Number.isFinite(+s) ? +s : null;
+  };
+  function result(text, explicitUnit = "") {
+    const value = String(text ?? "").trim();
+    const m = /^([<>≤≥]?\s*[−-]?\d+(?:[.,]\d+)?)(?:\s*(.*))$/.exec(value);
+    const u = m?.[2].trim() || "";
+    const validSuffix = !u || /^(?:(?:[хx×*]?10|[а-яa-zµμ%‰])[^;·]*|%)$/iu.test(u) && !/\d\s*\/\s*\d|\b(?:норма|normal)\b/i.test(u);
+    return {
+      v: m && validSuffix ? m[1].trim() : value,
+      u: explicitUnit || (m && validSuffix ? u : ""),
+    };
+  }
+  function sameValue(value) {
+    const n = decimal(value);
+    return n === null ? normalize(value).replace(/([<>≤≥])\s+/g, "$1").replace(/,(?=\d)/g,".") : n;
+  }
+
+  function collect(profile, register, person, fallback, entries = []) {
+    const rows = [], dateRecords = new Map();
+    function add(name, date, value, units, meta) {
+      const d = iso(date), n = title(name, units, fallback);
+      if (!d || !n) return;
+      rows.push({ n, d, v:value, u:String(units || ""), raw:name, ...meta });
+    }
+    for (const [index,r] of (profile.rec || []).entries()) {
+      if (r.t !== "lab") continue;
+      const p = result(r.v, r.unit);
+      add(r.title,r.d,p.v,p.u,{ref:r.n || "", system:r.sys, status:r.st, index, raw:r.raw || r.title, source:"card", priority:r.entry ? 4 : 2});
+      const day = dateRecords.get(r.d) || [];
+      day.push([r,index]);
+      dateRecords.set(r.d,day);
+    }
+    for (const r of register || []) {
+      if (r.person !== person || !["анализ","lab"].includes(normalize(r.m_type))) continue;
+      const p = result(r.value_text || r.value_num, r.unit);
+      // The registry has a few historical non-laboratory readings marked as analyses.
+      if (/^(?:вес|рост|окружность головы|qtc|чсс по экг|фракция выброса|внутриглазное давление|рефракция|открытое овальное окно|межпредсердное сообщение|глубина передних рогов|доминантный узел миомы|объем матки)(?:\b|\s|[,([^а-я]|$)/iu.test(normalize(r.indicator))) continue;
+      add(r.indicator,r.m_date,p.v,p.u,{ref:r.norm || "",system:r.system,status:r.status,source:"register",priority:3});
+    }
+    for (const r of profile.series || []) {
+      const n = title(r.name,r.unit,fallback);
+      if (!groups.has(labelKey(n)) && !rows.some(x => labelKey(x.n) === labelKey(n))) continue;
+      for (const p of r.pts || [])
+        add(r.name,p[0],String(p[1] ?? ""),r.unit,{ref:"",system:r.sys,source:"series",priority:1});
+    }
+    for (const e of entries || []) {
+      if (e.person !== person || e.kind !== "lab" || !["saved","transferred"].includes(e.status)) continue;
+      for (const r of e.data?.items || []) {
+        const p = result(r.value,r.unit);
+        add(r.raw || r.name,e.data?.d || String(e.created_at || "").slice(0,10),p.v,p.u,
+          {ref:r.norm || "",system:e.data?.sys,status:r.flag,source:"entry",priority:4});
+      }
+    }
+
+    const compatible = new Map();
+    const matchKey = r => JSON.stringify([labelKey(r.n),r.d,sameValue(r.v)]);
+    for (const r of rows) {
+      if (!r.u || !r.v) continue;
+      const key = matchKey(r);
+      if (!compatible.has(key)) compatible.set(key,new Map());
+      compatible.get(key).set(unit(r.u),r.u);
+    }
+    const unique = new Map();
+    for (const r of rows.sort((a,b) => b.priority-a.priority)) {
+      const match = matchKey(r), options = compatible.get(match);
+      if (!r.u && options?.size === 1) r.u = options.values().next().value;
+      const key = JSON.stringify([match,unit(r.u)]);
+      const found = unique.get(key);
+      if (found) {
+        if (!found.ref) found.ref = r.ref;
+        if (!found.system) found.system = r.system;
+        if (found.index == null) found.index = r.index;
+        found.aliases.add(r.raw);
+      } else {
+        const panel = (dateRecords.get(r.d) || []).find(([rec]) =>
+          /[:/]/.test(rec.title) && !known(rec.title) &&
+          normalize(rec.title).split(/\s+/).some(word => known(word.replace(/[,:]/g,"")) === r.n));
+        unique.set(key,{...r,index:r.index ?? panel?.[1],aliases:new Set([r.raw])});
+      }
+    }
+    return [...unique.values()].sort((a,b) => b.d.localeCompare(a.d) || b.priority-a.priority);
+  }
+
+  function search(name, names, query) {
+    const q = normalize(query);
+    if (!q) return true;
+    const knownQuery = known(q);
+    if (knownQuery && labelKey(knownQuery) === labelKey(name)) return true;
+    const terms = q.split(/\s+/);
+    const forms = [name,...knownAliases(name),...names].map(normalize);
+    return forms.some(form => terms.every(word => form.includes(word)));
+  }
+
+  function catalog(rows, query = "", filter = () => true) {
+    const entries = new Map();
+    for (const row of rows) {
+      const k = labelKey(row.n);
+      if (!entries.has(k)) entries.set(k,{key:k,name:row.n, rows:[], aliases:new Set(), group:groupOf(row.n,row.system)});
+      const item = entries.get(k);
+      item.rows.push(row);
+      for (const alias of row.aliases || [row.raw]) item.aliases.add(alias);
+    }
+    return [...entries.values()].filter(item => filter(item) && search(item.name,item.aliases,query))
+      .map(item => ({...item,last:item.rows.find(r => r.v) || item.rows[0]}))
+      .sort((a,b) => a.name.localeCompare(b.name,"ru"));
+  }
+
+  function comparable(rows) {
+    const sub = new Map();
+    for (const r of rows) {
+      const u = unit(r.u);
+      if (!sub.has(u)) sub.set(u,[]);
+      sub.get(u).push(r);
+    }
+    return [...sub.entries()].map(([key, list]) => ({
+      key, rows:list, unit:list.find(r => r.u)?.u || "",
+      points:key ? list.filter(r => decimal(r.v) !== null).slice().reverse().map(r => ({d:r.d,v:decimal(r.v),row:r})) : [],
+    })).sort((a,b) => Number(!!b.key)-Number(!!a.key));
+  }
+  return {normalize,labelKey,known,unit,cell,title,iso,decimal,result,collect,search,catalog,comparable};
+})();
+
+if (typeof module !== "undefined") module.exports = LabCatalog;
+"use strict";
+
+const LabFollowUp = (() => {
+  const {normalize,iso,known,search}=LabCatalog;
+  const timing = text => /когда|следующ|очередн|через сколько|срок/.test(normalize(text))
+    && /сда[чвт]|анализ|повтор|контрол|провер/.test(normalize(text));
+  function mentions(text, name) {
+    const words = normalize(text).split(/[^\p{L}\p{N}-]+/u).filter(Boolean);
+    const target = normalize(name);
+    if (known(name) === "Ферритин") return words.some(w => /^(?:ферр[иу]тин[ауеом]*|ferritin)$/.test(w));
+    return words.some(w => known(w) && known(w) === known(name)) ||
+      normalize(text).includes(target) || words.some(w => w.length >= 5 && search(name,[],w) && target.startsWith(w));
+  }
+
+  function add(date,n,unit) {
+    const d = new Date(date+"T00:00:00Z");
+    if (unit.startsWith("месяц")) {
+      const day = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth()+n);
+      const monthEnd = new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+      d.setUTCDate(Math.min(day,monthEnd));
+    } else {
+      d.setUTCDate(d.getUTCDate()+n*(unit.startsWith("недел") ? 7 : 1));
+    }
+    return d.toISOString().slice(0,10);
+  }
+
+  function courseFor(name, profile, entries, today, selectedCourse) {
+    const matches = m => {
+      const labels = [m.monitor,m.indicator,m.data?.monitor,m.data?.indicator].flat().filter(Boolean);
+      return labels.some(x => mentions(x,name)) ||
+        (known(name) === "Ферритин" && /тотема|мальтофер|феррум лек|сорбифер|железа (?:глюконат|сульфат|фумарат)|пероральн\S* желез/.test(normalize(m.n)));
+    };
+    const meds = [...(profile.meds || []),...(profile.medsOff || []).filter(m => m && typeof m === "object"),
+      ...entries.filter(e => e.kind === "med" && ["saved","transferred"].includes(e.status)).map(e => ({
+        n:e.data?.title || e.data?.n, data:e.data,
+      }))].filter(m => m.n && matches(m));
+    if (selectedCourse) {
+      const match = meds.filter(m => normalize(m.n).includes(normalize(selectedCourse)));
+      if (match.length) meds.splice(0,meds.length,...match);
+    }
+    const byStart = (a,b) => (b.start || b.d).localeCompare(a.start || a.d) || b.d.localeCompare(a.d);
+    const rows = meds.map(m => {
+      const x = m.data || {}, explicit = normalize(x.status || m.status || "");
+      const completed = /^(?:завершен[оа]?|закончили|закончен[оа]?|курс завершен|курс закончен|completed|finished)$/.test(explicit);
+      const end = iso(x.completed_on || m.completed_on || x.finished_on || m.finished_on || (completed ? x.to || m.to || x.d : ""));
+      const stop = iso(m.stopped || x.stopped);
+      return {name:m.n, start:iso(m.from || x.from), d:end || stop, completed:!!end, confirmed:!!((end || stop) && (end || stop) <= today)};
+    }).sort(byStart);
+    if (!rows.length) return null;
+    const top = rows[0];
+    return top.confirmed ? top : {name:top.name,start:top.start,d:"",completed:false,confirmed:false};
+  }
+
+  function planDate(plan, last, course) {
+    const direct = iso(plan.date);
+    const interval = /через\s+(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?\s*(дн\S*|день|недел\S*|месяц\S*)\s+после\s+(?:(?:окончания|завершения|отмены)\s+(?:курса|приема)|(?:последней\s+)?(?:сдачи|анализа)|(?:контроля|забора))(?:\s+(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}))?/i.exec(plan.interval);
+    const explicitAnchor = iso(interval?.[4]);
+    const therapy = /после\s+(?:окончания|завершения|отмены)/.test(interval?.[0] || "");
+    const anchor = explicitAnchor || (therapy ? course?.d : last?.d);
+    if (anchor && !therapy && explicitAnchor && last?.d > anchor) return null;
+    if (direct) return {from:direct,to:direct,anchor:explicitAnchor || "",basedOn:plan.label};
+    if (!interval || !anchor || +interval[1] < 1 || (interval[2] && +interval[2] < +interval[1])) return null;
+    return {from:add(anchor,+interval[1],interval[3]),to:add(anchor,+(interval[2] || interval[1]),interval[3]),anchor,basedOn:plan.label};
+  }
+
+  function facts(name, rows, profile, options) {
+    const {today,entries = [],stateFor = () => "",selectedCourse} = options;
+    if (!iso(today)) throw new Error("Missing date for follow-up");
+    const last = rows.find(r => r.d <= today && r.v) || null;
+    const course = courseFor(name,profile,entries,today,selectedCourse);
+    const inCourse = course?.start && course.confirmed ? rows.find(r => r.v && r.d >= course.start && r.d <= course.d) || null : null;
+    const relevant = x => mentions(x,name) && /сда[чвт]|пересда|контрол|повтор|анализ|провер/.test(normalize(x));
+    const ignored = /^(?:done|dismissed|cancelled|deleted|completed|выполнено|отменено)$/i;
+    const list = [];
+    function include(label,date,notes,status) {
+      if (!relevant(label) || ignored.test(status || "") || ignored.test(stateFor(label))) return;
+      const item = planDate({label,date,interval:normalize([date,label,notes].filter(Boolean).join(" "))},last,course);
+      if (item && !(last?.d >= item.from && item.from <= today)) list.push(item);
+    }
+    for (const x of profile.soon || []) include(x.what,x.when,x.why,x.status);
+    for (const x of profile.attention || []) include(x.t,x.due,x.w,x.status);
+    for (const e of entries) if (e.kind === "task" && ["saved","transferred"].includes(e.status)) {
+      const x = e.data || {};
+      include(x.what || x.title,x.d || x.term,x.due_why,x.status);
+    }
+    const next = list.filter(x => x.to >= today).sort((a,b) => a.from.localeCompare(b.from))[0] || null;
+    const overdue = next ? null : list.sort((a,b) => b.to.localeCompare(a.to))[0] || null;
+    return {name,last,course,inCourse,next,overdue};
+  }
+
+  function lines(f, date) {
+    const day = x => date(x);
+    const value = r => [String(r.v).replace(/^(\d+)[.](\d+)$/,"$1,$2"),r.u].filter(Boolean).join(" ");
+    const out = [];
+    if (f.last) out.push(`Последняя сдача ${day(f.last.d)} · ${value(f.last)}`);
+    else out.push("В карте пока нет результата с датой сдачи.");
+    if (f.course?.confirmed) {
+      out.push(`${f.course.completed ? "Курс завершён" : "Приём прекращён"} ${day(f.course.d)} · ${f.course.name}`);
+      if (f.inCourse && f.inCourse.d !== f.last?.d)
+        out.push(`Последняя сдача во время курса ${day(f.inCourse.d)} · ${value(f.inCourse)}`);
+    } else if (f.course) out.push("Дата фактического завершения курса в карте не подтверждена.");
+    if (f.next) out.push(`Следующая сдача по плану ${day(f.next.from)}${f.next.to !== f.next.from ? " – " + day(f.next.to) : ""}`);
+    else if (f.overdue) {
+      out.push(`Срок по плану прошёл ${day(f.overdue.to)}. Новая дата в карте не указана.`);
+    } else out.push("Дата следующей сдачи в плане не указана.");
+    return out;
+  }
+
+  return {timing,mentions,facts,lines};
+})();
+
+if (typeof module !== "undefined") module.exports = LabFollowUp;
+const LC_GROUPS = [
+  ["iron","Железо"],["blood","Общий анализ крови"],["inflam","Воспаление"],
+  ["thyroid","Щитовидная железа"],["sugar","Глюкоза и обмен веществ"],["lipids","Липиды"],
+  ["chem","Биохимия крови"],["vit","Витамины и микроэлементы"],["urine","Моча"],
+  ["immun","Иммунитет и аллергия"],["other","Другие анализы"],
+];
+const LC_NOCAT = /\s+\/\s+|^Контроль железа:/i;
+const LC_MODES = [["index","По показателям"],["days","По датам"],["studies","Исследования"]];
+let lcMode = "index", lcKey = "", lcBackKey = "", lcGroupOpen = {};
+let lcMemo = null;
+
+function lcRows(person,profile) {
+  const registry = window.__MEAS, entries = window.__entries, pending = window.__delPending;
+  if (lcMemo?.person === person && lcMemo.registry === registry && lcMemo.entries === entries &&
+      lcMemo.pendingCount === pending?.size && lcMemo.rec === profile.rec && lcMemo.series === profile.series)
+    return lcMemo.rows;
+  const rows = LabCatalog.collect(profile,registry,person,labName,(entries || []).filter(e => !pending?.has(e.id)));
+  lcMemo = {person,registry,entries,pendingCount:pending?.size,rec:profile.rec,series:profile.series,rows};
+  return rows;
+}
+function lcIndex() {
+  return LabCatalog.catalog(lcRows(cur,DATA[cur]).filter(r => !LC_NOCAT.test(r.n)));
+}
+function lcSearchMeasurements(person) {
+  const catalog = lcRows(person,DATA[person]).filter(r=>r.v && !LC_NOCAT.test(r.n));
+  const keys = new Set(catalog.map(r=>LabCatalog.labelKey(r.n)));
+  const other = measRows(person).filter(r=>!keys.has(LabCatalog.labelKey(labName(r.n,r.u))));
+  return [...catalog.map(r=>({d:r.d,n:r.n,v:r.v,u:r.u,norm:r.ref})),...other];
+}
+function lcValue(r) {
+  const pure = /^[<>≤≥]?\s*-?\d+(?:[.,]\d+)?$/.test(String(r.v));
+  return r.v ? [pure ? String(r.v).replace(".",",") : r.v,r.u].filter(Boolean).join(" ") : "Бланк";
+}
+function lcSearchTop() {
+  return `<div class="lc-tools"><input id="lcSearch" type="search" aria-label="Найти анализ" placeholder="Найти анализ" value="${esc(LABF.q)}">
+    <div class="lc-modes" role="group" aria-label="Вид списка">${LC_MODES.map(([key,label]) =>
+      `<button type="button" aria-pressed="${lcMode===key}" data-lc-mode="${key}">${label}</button>`).join("")}</div></div>`;
+}
+function lcIsDeviation(row) {
+  if (/^(?:bad|warn|выше|ниже|вне нормы|пограничный)$/i.test(row.status || "")) return true;
+  return ["выше","ниже"].includes(flagByNorm(row.v,row.ref));
+}
+function lcMatchesSystem(item) {
+  if (!sysFilter) return true;
+  return item.rows.some(r => {
+    const source = r.index == null ? null : DATA[cur].rec[r.index];
+    const system = source?.sys || r.system || labSysFor(r.n,{});
+    return system === sysFilter || (source && matches(source));
+  });
+}
+function lcCatalogHtml() {
+  const q = LABF.q.trim(), raw = lcIndex();
+  if (lcKey) {
+    const item = raw.find(x => x.key === lcKey);
+    if (item) return lcItemHtml(item);
+    lcKey = "";
+  }
+  const visible = raw.filter(item => LabCatalog.search(item.name,item.aliases,q) &&
+    lcMatchesSystem(item) && (!LABF.only || lcIsDeviation(item.last)));
+  const byGroup = new Map(LC_GROUPS.map(([key]) => [key,[]]));
+  for (const item of visible) byGroup.get(item.group).push(item);
+  if (!visible.length && window.__measLoading && !window.__MEAS)
+    return '<p class="lc-empty muted" role="status">Загружаем результаты…</p>';
+  if (!visible.length) {
+    const text = q ? "Анализ не найден" : LABF.only || sysFilter ? "По этим фильтрам анализов нет" : "Результатов пока нет";
+    return `<p class="lc-empty muted" role="status">${text}</p>`;
+  }
+  const defaultGroup = LC_GROUPS.find(([key]) => byGroup.get(key).length)?.[0];
+  return `<div class="lc-index">${LC_GROUPS.map(([key,label]) => {
+    const list = byGroup.get(key);
+    if (!list.length) return "";
+    const open = !!q || (lcGroupOpen[key] ?? key === defaultGroup);
+    return `<details class="lc-group" data-lc-group="${key}"${open ? " open" : ""}><summary>${label}<span>${list.length}</span></summary>
+      ${list.map(item => `<button class="lc-row" type="button" data-lc-item="${esc(item.key)}">
+        <span class="lc-name">${esc(item.name)}</span><span class="lc-reading"><b>${esc(lcValue(item.last))}</b><time datetime="${item.last.d}">${ru(item.last.d)}</time></span>
+        <span class="lc-arrow" aria-hidden="true">›</span></button>`).join("")}</details>`;
+  }).join("")}</div>`;
+}
+function lcChart(item,series) {
+  if (series.points.length < 2) return "";
+  const value = point => [ru(point.d),point.v,{iso:point.d,unit:point.row.u,norm:point.row.ref,rec:point.row.index ?? -1,ownRef:true}];
+  const ranges = series.points.map(p => normRange(p.row.ref));
+  const first = ranges[0];
+  const shared = first && ranges.every(r => r && r.lo === first.lo && r.hi === first.hi && r.upper === first.upper);
+  return chart({name:item.name,unit:series.unit,pts:series.points.map(value),nosum:true,measurement:true,
+    lo:shared && !first.upper ? first.lo : null,hi:shared ? first.hi : null});
+}
+function lcHistory(item,series,label) {
+  return `<section class="lc-history"><h4>${esc(label)}</h4>${lcChart(item,series)}
+    <div class="lc-results">${series.rows.map(r => {
+      const source = r.index == null ? null : DATA[cur].rec[r.index];
+      const alt = r.raw && r.raw !== item.name ? r.raw : "";
+      const content = `<span><time datetime="${r.d}">${ru(r.d)}</time>${alt ? `<small>${esc(alt)}</small>` : ""}</span>
+        <span class="lc-reading"><b>${esc(lcValue(r))}</b>${r.ref ? `<small>${esc(r.ref)}</small>` : ""}</span>`;
+      return source ? `<button class="lc-result" type="button" data-rec="${r.index}">${content}<span class="lc-arrow" aria-hidden="true">›</span></button>`
+        : `<div class="lc-result">${content}<span></span></div>`;
+    }).join("")}</div></section>`;
+}
+function lcItemHtml(item) {
+  const profile = DATA[cur];
+  const series = LabCatalog.comparable(item.rows);
+  const F = LabFollowUp.facts(item.name,item.rows,profile,{today:localDay(),
+    entries:(window.__entries || []).filter(e => e.person === cur && !window.__delPending?.has(e.id)),
+    stateFor:label => taskState(cur,label)?.s || ""});
+  const followUp = LabFollowUp.lines(F,ru).slice(F.last ? 1 : 0);
+  const details = followUp.map(line => `<p>${esc(line)}</p>`).join("");
+  return `<article class="lc-item">
+    <button type="button" class="linkbtn lc-back" data-lc-back="1">‹ К списку анализов</button>
+    <h3 tabindex="-1">${esc(item.name)}</h3>
+    <div class="lc-last"><span>Последняя сдача <time datetime="${item.last.d}">${ru(item.last.d)}</time></span><b>${esc(lcValue(item.last))}</b></div>
+    ${item.rows.some(r=>r.v) ? `<details class="lc-follow"><summary>Когда сдавать снова</summary>${details}
+      <button type="button" class="linkbtn" data-lc-ask="${esc(item.name)}">Спросить медкнижку</button></details>` : ""}
+    ${series.map(s => lcHistory(item,s,series.length > 1 ? s.unit || "Записи без единицы" : "История результатов")).join("")}
+  </article>`;
+}
+function lcChronologyRows() {
+  const d = DATA[cur];
+  const q = LABF.q.trim();
+  const linked = d.rec.filter(r => r.t === "lab");
+  const additions = lcRows(cur,d).filter(r => ["register","entry"].includes(r.source) &&
+    (r.index == null || LabCatalog.labelKey(labName(d.rec[r.index]?.title,r.u)) !== LabCatalog.labelKey(r.n)))
+    .map(r => ({t:"lab",title:r.n,raw:r.raw,d:r.d,v:r.v,n:r.ref,unit:r.u,
+      st:lcIsDeviation(r) ? "bad" : "",sys:labSysFor(r.n,{}) || r.system || null,lcKey:LabCatalog.labelKey(r.n)}));
+  const rows = [...linked,...additions].filter(r => q ? labQHit(r,q) : matches(r));
+  rows.sort((a,b) => b.d.localeCompare(a.d));
+  return q ? rows : labFilterApply(rows,LABF);
+}
+function lcBodyHtml() {
+  if (lcMode === "index") {
+    const active = labFilterSummary(LABF,sysFilter ? sysName(sysFilter) : "");
+    const error = window.__labRegisterError ? '<p class="lc-empty muted" role="status">Реестр анализов недоступен. <button type="button" class="linkbtn" data-lc-retry="1">Повторить</button></p>' : "";
+    return error + (active && !lcKey ? `<div class="labact"><span>${esc(active)}</span><button type="button" class="linkbtn" data-labreset="1">Сбросить</button></div>` : "") + lcCatalogHtml();
+  }
+  return labChronologyHtml();
+}
+
+function lcSeriesForRecord(profile,record) {
+  const index = profile.rec.indexOf(record);
+  const row = lcRows(cur,profile).find(x => x.index === index &&
+    LabCatalog.labelKey(x.n) === LabCatalog.labelKey(labName(record.title,x.u)));
+  const items = lcRows(cur,profile);
+  if (!row) return null;
+  const unitId = LabCatalog.unit(row.u);
+  const rows = items.filter(x => LabCatalog.labelKey(x.n) === LabCatalog.labelKey(row.n) && LabCatalog.unit(x.u) === unitId);
+  const series = LabCatalog.comparable(rows)[0];
+  if (!series) return null;
+  return {name:row.n,unit:series.unit,rows:rows.map(x => ({...x,norm:x.ref})),dyn:series.points,nosum:true};
+}
+document.addEventListener("input", e => {
+  if (e.target.id !== "lcSearch") return;
+  LABF.q = e.target.value;
+  lcKey = "";
+  LABF.dates = 3;
+  labBodyPaint();
+});
+document.addEventListener("toggle",e => {
+  const key = e.target.dataset?.lcGroup;
+  if (key && e.target.isConnected && !LABF.q.trim()) lcGroupOpen[key] = e.target.open;
+},true);
+document.addEventListener("click", e => {
+  const c = e.target.closest?.("[data-lc-mode],[data-lc-item],[data-lc-back],[data-lc-ask],[data-lc-date-item],[data-lc-retry]");
+  if (!c) return;
+  if (c.dataset.lcRetry) {
+    window.__MEAS = undefined;
+    window.__labRegisterError = false;
+    measLoad();
+    labBodyPaint();
+  } else if (c.dataset.lcMode) {
+    lcMode = c.dataset.lcMode;
+    lcKey = "";
+    document.querySelectorAll("[data-lc-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b===c)));
+    labBodyPaint();
+  } else if (c.dataset.lcItem || c.dataset.lcDateItem) {
+    if (c.dataset.lcDateItem) {
+      lcMode = "index";
+      document.querySelectorAll("[data-lc-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lcMode==="index")));
+    }
+    lcKey = lcBackKey = c.dataset.lcItem || c.dataset.lcDateItem;
+    labBodyPaint();
+    document.querySelector(".lc-item h3")?.focus({preventScroll:true});
+  } else if (c.dataset.lcBack) {
+    lcKey = "";
+    labBodyPaint();
+    Array.from(document.querySelectorAll("[data-lc-item]")).find(b=>b.dataset.lcItem===lcBackKey)?.focus();
+  } else {
+    askPrefill = "Когда сдавать следующий анализ: " + c.dataset.lcAsk + "?";
+    goTab("ask");
+    render();
+  }
+});
+
+function labfReset(){ LABF.only=false; LABF.q=""; LABF.dates=3; LABF.moreSys=false; lcMode="index"; lcKey=""; lcGroupOpen={}; }
 function labPool(type){ const q=LABF.q.trim(), list=DATA[cur].rec.filter(r=>r.t===type&&(q?labQHit(r,q):matches(r))); list.sort((a,b)=>b.d.localeCompare(a.d)); return q?list:labFilterApply(list,LABF); }
 function labTopHtml(){
   const n=labFilterCount(LABF,sysFilter), act=labFilterSummary(LABF,sysFilter?sysName(sysFilter):"");
-  return `<div class="labtop">
+  return lcSearchTop()+`<div class="labtop">
     <button type="button" class="btn btn-secondary labtop-b" id="labFbtn" aria-haspopup="dialog">Фильтры${n?` · ${n}`:""}</button><button type="button" class="btn btn-primary labtop-b" id="recAdd">+ Добавить</button>
-    ${act&&!LABF.q.trim()?`<div class="labact"><span>${esc(act)}</span><button type="button" class="linkbtn" data-labreset="1">Сбросить</button></div>`:""}</div>`;
+    ${act&&!LABF.q.trim()&&lcMode!=="index"?`<div class="labact"><span>${esc(act)}</span><button type="button" class="linkbtn" data-labreset="1">Сбросить</button></div>`:""}</div>`;
 }
-function labBodyHtml(){
-  const labs=labPool("lab"), instr=labPool("instr"), today=localDay(), MR=measRows(cur), q=LABF.q.trim();
+function labBodyHtml(){ return lcBodyHtml(); }
+function labChronologyHtml(){
+  const labs=lcMode==="days"?lcChronologyRows():[], instr=lcMode==="studies"?labPool("instr"):[], today=localDay(), MR=measRows(cur), q=LABF.q.trim();
   pgReset();
   if(!labs.length&&!instr.length){ const E=labEmptyModel({filters:q?0:labFilterCount(LABF,sysFilter),q});
     return `<div class="empty labempty"><p>${esc(E.text)}${E.act==="reset"?". Сбросить?":""}</p><button type="button" class="btn btn-secondary" ${E.act==="reset"?'data-labreset="1"':'data-labadd="1"'}>${esc(E.action)}</button></div>`; }
   const M=labListModel(labs,instr,{today,dates:LABF.dates,unitOf:labUnitMap(MR)});
   if(!LABFOLD[cur]) LABFOLD[cur]=labFoldRead(cur);
-  const open=labInstrOpen(LABFOLD[cur],M.instr.length,q), pg=pgSlice(M.instr,pgShown.instr);
+  const open=true, pg=pgSlice(M.instr,pgShown.instr);
   let h="";
   if(labs.length){
     h+=labAttentionHtml(M.attention)+`<section class="lsec"><h3 class="lsec-h">Последние сдачи</h3>${M.dates.map(D=>labDateHtml(D,cur)).join("")}${M.datesRest?`<button type="button" class="btn btn-secondary btn-block" data-labdates="1" style="margin-top:8px">Показать раньше</button>`:""}</section>`;
-  } else h+=`<section class="lsec"><h3 class="lsec-h">Анализы</h3><p class="lsec-n muted">${q?"Среди анализов ничего не найдено":"Анализов нет"}</p></section>`;
+  } else if(lcMode!=="studies") h+=`<section class="lsec"><h3 class="lsec-h">Анализы</h3><p class="lsec-n muted">${q?"Среди анализов ничего не найдено":"Анализов нет"}</p></section>`;
   if(instr.length) h+=`<div class="pgsec" data-lfs="instr">${labFoldBar("instr","Исследования",instr.length,open)}<div class="lf-b" id="lfb-instr"${open?"":" hidden"}>${pg.items.map(m=>labLineHtml(m,{go:true})).join("")}${pg.rest?`<button class="btn btn-secondary btn-block" data-pgmore="instr" style="margin-top:8px">Показать ещё ${Math.min(10,pg.rest)} · осталось ${pg.rest}</button>`:""}</div></div>`;
   return h;
 }
@@ -5466,9 +6062,9 @@ function openRec(i,showSer){
     <h3 style="margin:0 0 4px;font-size:18px">${esc(r.title)}${r.t==="lab"?indBtn(r.title):""}</h3><div class="muted" style="margin-bottom:10px">${ru(r.d)}${r.who&&r.t!=="lab"?" · "+esc(r.who):""}</div>`;   // лаборатория в шапке анализа не нужна (Денис, 18.10.2026): она в «Подробнее»
   let cardHtml=null;
   if(r.t==="lab"){            // ТЗ-070 блок 2: число и статус → что значит → график → что делать → ИИ-врач → «Подробнее»
-    const M=labCardModel(D,r), MR=measRows(cur), point=labRecordPoint(r), card=indicatorCards(r.title,MR,point.u)[0]||null;
+    const M=labCardModel(D,r), MR=measRows(cur), card=lcSeriesForRecord(D,r);
     const SD=labSameSdacha(D,r), LF=labFacts(r,card?card.rows:[],{unit:card?card.unit:"",panelN:SD.n}), adv=labAdviceFor(r,indicatorParts(r.title),personFacts(cur),labHistFor(D.rec,r));
-    const chartHtml=card?indCardChart({...card,nosum:true}):"", row=p=>labRowHtml(p,{sel:p.rec===r,graph:indSeriesCount(MR,p.title)>=2,from:{i:idOf(r),d:r.d}});
+    const chartHtml=card?lcChart(card,{points:card.dyn,unit:card.unit}):"", row=p=>labRowHtml(p,{sel:p.rec===r,graph:indSeriesCount(MR,p.title)>=2,from:{i:idOf(r),d:r.d}});
     const sub=(t,b)=>b?`<h4 class="sdet-h">${t}</h4>${b}`:"";
     const S=normScale(r.v,r.n,r.st), det=[["Лаборатория",M.details.place],["Нормы лаборатории",M.details.norm],["Добавлено",M.details.from]].filter(x=>x[1]);
     const info=indicatorParts(r.title)[0];
@@ -5893,7 +6489,7 @@ function logLines(list,eps){
 // ---- Правки, сделанные в книжке. Держим локально, чтобы действовали сразу
 // и переживали закрытие вкладки. Когда правка доедет до реестра, наложение снимается само.
 const OVKEY="mkOverlay";
-const BUILD="06.12.2026 · ТЗ-077 r2";   // подставляется при публикации
+const BUILD="12.12.2026 · каталог анализов";   // подставляется при публикации
 // Входящие: то, что добавлено кнопками «+» и «✎», ждёт в базе (inbox_rows), пока агент перенесёт в реестр.
 // Корзины: journal_add, journal_edit, disease_new, body, shopping, ideas (ТЗ-001 блок 1)
 const INBOX="journal_add", EDITS="journal_edit", NEWEP="disease_new", BODY="body", SHOP="shopping", IDEAS="ideas";
@@ -10324,6 +10920,8 @@ function medCourseStatus(m,plan,since,today){
   const base={confirmedStart,confirmedFrom};
   const status=(state,stateText)=>Object.assign({state,stateText},base);
   if(!m) return status("none","В списке назначений записи нет");
+  const completed=LabCatalog.iso(x.completed_on||m.completed_on);
+  if(completed&&completed<=today) return status("off","Курс завершён · "+dd2(completed));
   if(effectivePlan&&effectivePlan.declined_on&&!confirmedStart) return status("declined",`Не начинали · решили не принимать · ${dd2(effectivePlan.declined_on)}`);
   if(m.stopped&&m.stopped<=today&&(!confirmedFrom||m.stopped>=confirmedFrom)) return status("off",`Прекращение указано в записи · ${dd2(m.stopped)}`);
   // stop_on is also used for future plans in the existing schema. Passage of time
@@ -10886,6 +11484,7 @@ function normEdge(value,norm){
 }
 // система показателя для анализа с сайта: сначала как у тех же показателей в книжке семьи (known: название без скобок → система), потом по названию
 function knownLabName(name) {
+  const canonical = LabCatalog.known(name); if(canonical) return canonical;
   const label = String(name ?? "").normalize("NFKC").toLowerCase().replace(/ё/g, "е")
     .replace(/[()[\],:]/g, " ").replace(/\s+/g, " ").trim();
   if (/^(?:(?:исследование|определение|измерение|анализ) )?(?:(?:уровень|уровня|концентрация|концентрации|содержание|содержания|на) )?(?:(?:сывороточный|сывороточного|serum|plasma) )?(?:ферритина?|ferritin)(?: (?:в )?(?:крови|кровь|сыворотк[ае](?: крови)?|плазм[ае](?: крови)?|сывороточный|ferritin|ферритин))*$/.test(label)) return "Ферритин";
@@ -10901,7 +11500,7 @@ function comparableLabUnit(unit) {
   return label;
 }
 function labUnit(unit){
-  const u=comparableLabUnit(unit);
+  const u=LabCatalog.unit(unit);
   if(/^(?:[xх×*]?10(?:\^|\*)?3\/(?:u|µ|мк)[lл]|[xх×*]?10\^?9\/[lл])$/.test(u)) return "10^9/l";
   if(/^(?:f\/[lл]|[lл]\/[lл])$/.test(u)) return "l/l";
   return u;
@@ -10910,7 +11509,7 @@ function labUnit(unit){
 function labName(name,unit){
   const raw=String(name||"").trim(), n=raw.toLowerCase().replace(/ё/g,"е"), u=labUnit(unit);
   if(/^(?:h\s*c\s*t(?:\s*\(гематокрит\))?|гематокрит(?:\s*\(h\s*c\s*t\))?)$/.test(n)) return "Гематокрит";
-  const known=knownLabName(raw); if(known) return known;
+  const known=knownLabName(raw)||LabCatalog.cell(raw,unit); if(known) return known;
   if(/^(?:hgb|hb|гемоглобин(?:\s*\((?:hgb|hb)\))?)$/.test(n)) return "Гемоглобин";
   const neu=/^n\s*e\s*u(?:t)?(?=$|[\s(#%])/.test(n), lym=/^l\s*y\s*m(?:ph)?(?=$|[\s(#%])/.test(n);
   if(/палочкоядер|микроскоп|ручн/.test(n)||(!neu&&/сегментоядер/.test(n))) return raw;
@@ -10952,6 +11551,7 @@ function labMatchText(it,rows,date){
 
 function labBare(t){ return String(t||"").toLowerCase().replace(/ё/g,"е").replace(/\s*\(.*?\)\s*/g," ").replace(/\s+/g," ").trim(); }
 function labSysFor(name,known){
+  const named=knownLabName(name); if(named==="Ферритин") return "blood"; if(named==="ТТГ") return "thyro";
   const b=labBare(name); if(known&&known[b]) return known[b];
   const t=String(name||"").toLowerCase().replace(/ё/g,"е"), L="(?:^|[^а-яa-z0-9])", R="(?:[^а-яa-z0-9]|$)";
   const RULES=[
@@ -11041,7 +11641,7 @@ function entriesInto(D,rows){
       for(const it of items) addPt(P,x.d||"",it);
       for(const it of items) (P.rec=P.rec||[]).push({t:"lab",d:x.d||String(e.created_at).slice(0,10),title:it.name,who:x.lab||"",place:x.lab||"",
         sys:it.sys||labSysFor(it.name,known),st:it.flag==="норма"&&normEdge(it.value,it.norm)?"warn":(ST2[it.flag]||""),v:[it.value,it.unit].filter(Boolean).join(" "),unit:it.unit,n:it.norm||"",
-        res:it.raw?`на бланке: ${it.raw}`:"",from,full:[],files:e.files||[],entry:e.id,source:e.source_id||null});
+        raw:it.raw||"",res:it.raw?`на бланке: ${it.raw}`:"",from,full:[],files:e.files||[],entry:e.id,source:e.source_id||null});
       continue;
     }
     const full=x.full||(e.kind==="visit"?[["ЖАЛОБЫ",x.complaints],["ОСМОТР",x.exam],["ДИАГНОЗ",[x.dx,x.mkb?`(${x.mkb})`:""].filter(Boolean).join(" ")],
@@ -15149,7 +15749,10 @@ function calClick(e){
 function measLoad(){
   if(window.__MK_KEY&&!window.__MEAS&&!window.__measLoading){
     window.__measLoading=1;
-    mkApi("measurements").then(j=>{ window.__MEAS=j.measurements||[]; render(); }).catch(()=>{ window.__MEAS=[]; });
+    mkApi("measurements").then(j=>{
+      window.__MEAS=j.measurements||[]; window.__measLoading=0; window.__labRegisterError=false;
+      if(document.activeElement?.id==="lcSearch") labBodyPaint(); else render();
+    }).catch(()=>{ window.__MEAS=[]; window.__measLoading=0; window.__labRegisterError=true; if(tab==="lab") labBodyPaint(); });
   }
 }
 // график показателя по значениям из базы и книжки; одно значение — графика нет
@@ -15168,7 +15771,7 @@ function indChartFor(name,rows,o){
 }
 function indicatorBlock(){
   measLoad();
-  const d=DATA[cur], cards=indicatorCards(query,measRows(cur));
+  const d=DATA[cur], cards=indicatorCards(query,lcSearchMeasurements(cur));
   if(!cards.length) return window.__measLoading&&!window.__MEAS?`<div class="card muted">Собираю значения <span class="dots"><span></span><span></span><span></span></span></div>`:"";
   const fmt=v=>String(v).replace(".",",");
   const tone=f=>f==="выше"||f==="ниже"?"bad":f==="норма"?"ok":"";
@@ -15838,13 +16441,17 @@ function medForm(entryId,ctx){
       ${fld("mHow","Как принимать",ex.how,'placeholder="2 раза в день после еды, 5 дней"')}
       <div id="mMore"></div>
       ${fld("mDoc","Кто назначил",ex.doc||(ctx?ctx.visit.who:""))}${fld("mD","Дата назначения",ex.d||(ctx?ctx.visit.d:today),'type="date"')}
-      <div class="fld"><label>Статус</label><div class="vsw" id="mSt">${[["назначено","Назначено"],["начали","Принимаем"],["отменено","Отменено"]]
+      <div class="fld"><label>Статус</label><div class="vsw" id="mSt">${[["назначено","Назначено"],["начали","Принимаем"],["завершено","Курс завершён"],["отменено","Отменено"]]
         .map(([k,t])=>`<button type="button" data-st="${k}" class="${k===st?"on":""}">${t}</button>`).join("")}</div></div>
       <div class="fld" id="mFromF"${st==="начали"?"":' hidden'}><label for="mFrom">Принимаем с</label><input id="mFrom" type="date" value="${esc(ex.from||today)}">
         <div class="row" style="gap:8px;margin-top:8px">
           <label style="flex:1">Сколько дней<input id="mDays" type="number" min="1" max="365" placeholder="необязательно" value="${ex.from&&ex.to?rxDays(ex.from,ex.to):""}"></label>
           <label style="flex:1">По какое число<input id="mTo" type="date" value="${esc(ex.to||"")}"></label></div>
         <p class="hint">Это плановая дата. Она не подтверждает фактическое завершение; после неё статус потребует уточнения.</p></div>
+      <div class="fld" id="mCompletedF"${st==="завершено"?"":" hidden"}>
+        <label for="mCompletedStart">Начало курса</label><input id="mCompletedStart" type="date" value="${esc(ex.from||"")}">
+        <label for="mCompleted">Курс завершён</label><input id="mCompleted" type="date" max="${today}" value="${esc(ex.completed_on||today)}">
+        <label for="mCompletedLab">Контрольный анализ</label><input id="mCompletedLab" placeholder="Например, ферритин" value="${esc(ex.monitor||"")}"></div>
       <div class="fld" id="mStopF"${st==="отменено"?"":' hidden'}><label for="mStop">Отменено</label><input id="mStop" type="date" value="${esc(ex.stopped||today)}"></div>
       <div class="row"><button class="btn btn-primary" id="mOk">Сохранить</button><button class="btn btn-secondary" data-close>Отмена</button></div>
       <div id="mLog" class="formlog"></div></div></div>`;
@@ -15886,18 +16493,21 @@ function medForm(entryId,ctx){
   let status=st;
   document.getElementById("mSt").addEventListener("click",e=>{ const b=e.target.closest("[data-st]"); if(!b) return; status=b.dataset.st;
     document.querySelectorAll("#mSt button").forEach(x=>x.classList.toggle("on",x===b));
-    document.getElementById("mFromF").hidden=status!=="начали"; document.getElementById("mStopF").hidden=status!=="отменено"; });
+    document.getElementById("mFromF").hidden=status!=="начали"; document.getElementById("mStopF").hidden=status!=="отменено"; document.getElementById("mCompletedF").hidden=status!=="завершено"; });
   const log=(t,c)=>{const e=document.getElementById("mLog"); if(e) e.innerHTML=`<div class="${c||""}">${t}</div>`;};
   document.getElementById("mOk").addEventListener("click",async ()=>{
     const v=id=>(document.getElementById(id).value||"").trim();
     if(!v("mN")){ log("Впишите название.","er"); return; }
+    if(status==="завершено"&&(!LabCatalog.iso(v("mCompleted"))||v("mCompleted")>today||(v("mCompletedStart")&&v("mCompletedStart")>v("mCompleted")))){
+      log("Укажите фактическую дату завершения курса. Она должна быть между началом курса и сегодняшним днём.","er"); return;
+    }
     if(status==="начали"&&!v("mFrom")){ log("Укажите, с какой даты принимаем.","er"); return; }
     if(status==="начали"&&v("mTo")&&v("mTo")<v("mFrom")){ log("Дата окончания раньше начала.","er"); return; }
     const badMore=entryId?[]:mst.more.filter(m=>m.on&&m.bad);
     if((mst.mainBad||badMore.length)&&!mst.warned){ mst.warned=true;
       log(`Не нашёл такое лекарство: «${esc([mst.mainBad?v("mN"):"",...badMore.map(m=>m.title)].filter(Boolean).join("», «"))}». Сверьте с рецептом; если название верное — нажмите «Сохранить» ещё раз.`,"er"); return; }
     document.getElementById("mOk").disabled=true;
-    const common={doc:v("mDoc"),d:v("mD"),status,from:status==="начали"?v("mFrom"):"",to:status==="начали"?v("mTo"):"",stopped:status==="отменено"?v("mStop"):"",
+    const common={doc:v("mDoc"),d:v("mD"),status,from:status==="завершено"?v("mCompletedStart"):status==="начали"?v("mFrom"):"",to:status==="начали"?v("mTo"):"",...(status==="завершено"?{completed_on:v("mCompleted"),monitor:v("mCompletedLab")}:{}),stopped:status==="отменено"?v("mStop"):"",
       ...(ctx?{visit:ctx.visit,ep:ctx.ep||"",epDx:ctx.epDx||""}:ex.visit?{visit:ex.visit,ep:ex.ep||"",epDx:ex.epDx||""}:{})};
     const more=entryId?[]:mst.more.filter(m=>m.on&&m.title);
     try{ for(const m of more) await entriesApi("entry_add",{person:cur,kind:"med",data:{title:m.title,dose:m.dose,how:m.how,...common},...(mst.files.length?{files:mst.files}:{})});
@@ -18582,7 +19192,8 @@ function render(){
   else{
     const list=recs(tab==="all"?null:tab), list2=tab==="lab"?recs("instr"):[];
     const ser=seriesOf(d).filter(s=>!sysFilter||(String(sysFilter).startsWith("grp:")?recGroup({t:"lab",title:s.name,sys:s.sys})===sysFilter.slice(4):sysIs(s.sys,sysFilter)));
-    const showCharts=(tab==="lab"||sysFilter)&&ser.length;
+    const showCharts=tab!=="lab"&&sysFilter&&ser.length;
+    if(query){ const indexed=new Set(lcIndex().map(x=>x.key)); S.ser=S.ser.filter(s=>!indexed.has(LabCatalog.labelKey(labName(s.name,s.unit)))); }
     const other=sysFilter?DATA[cur].rec.filter(r=>inSys(r,sysFilter)).length:0;
     const S=query?searchIn(cur):null;
     const others=query?Object.keys(DATA).filter(k=>k!==cur&&!lockNeeded(k)).map(k=>({k,n:searchIn(k).total})).filter(x=>x.n):[];
