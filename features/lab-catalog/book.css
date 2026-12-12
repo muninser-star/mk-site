@@ -1,0 +1,31 @@
+.lc-tools{display:grid;gap:8px;margin:6px 0 12px}
+#lcSearch{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.lc-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;background:var(--nonebg);border-radius:9px}
+.lc-modes button{min-width:0;min-height:42px;padding:4px 3px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:clamp(11px,3.8vw,14px);line-height:1.15;cursor:pointer}
+.lc-modes button[aria-pressed="true"]{font-weight:700;color:var(--ink);background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.lc-group{border-bottom:1px solid var(--line)}
+.lc-group>summary,.lc-follow>summary{min-height:44px;padding:9px 5px;cursor:pointer;font-weight:700}
+.lc-group>summary span{margin-left:7px;color:var(--muted);font-size:13px;font-weight:400}
+.lc-row,.lc-result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%) 12px;align-items:center;gap:8px;width:100%;min-height:48px;padding:7px 5px 7px 13px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);text-align:left;font:inherit;line-height:1.3}
+button.lc-row,button.lc-result{cursor:pointer}
+button.lc-row:hover,button.lc-result:hover{background:var(--accentbg)}
+.lc-name,.lc-result span{min-width:0;overflow-wrap:anywhere}
+.lc-reading,.lc-arrow{text-align:right}
+.lc-reading b{font-variant-numeric:tabular-nums}
+.lc-reading time,.lc-result small{display:block;color:var(--muted);font-size:12px}
+.lc-arrow{color:var(--muted)}
+.lc-empty{margin:12px 0 20px}
+.lc-back{min-height:44px;padding:4px 0}
+.lc-item h3{margin:3px 0 12px;font-size:22px;overflow-wrap:anywhere}
+.lc-last{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lc-last span{font-size:13px;color:var(--muted)}
+.lc-last b{font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+.lc-follow{margin:2px 0 8px}
+.lc-follow p{margin:4px 0 8px}
+.lc-follow button{min-height:44px}
+.lc-history h4{margin:14px 0 8px;font-size:15px}
+.lc-history{min-width:0}
+.lc-item :focus-visible,.lc-tools :focus-visible,.lc-index :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#main:has(.lc-item) .lc-tools,#main:has(.lc-item) .labtop{display:none}
+.lc-item .chart__legend{margin-bottom:6px}
